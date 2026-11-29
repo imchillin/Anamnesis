@@ -742,8 +742,8 @@ public abstract class MemoryBase : INotifyPropertyChanged, IDisposable
 		{
 			value ??= bind.GetValue(this);
 
-			bind.FreezeValue = value;
 			bind.SetValue(this, value);
+			bind.FreezeValue = value;
 		}
 		else
 		{

@@ -57,7 +57,7 @@ public class ActorModelMemory : DrawObjectMemory
 	public bool ForceDrenched
 	{
 		get => this.IsFrozen(nameof(ActorModelMemory.Drenched));
-		set => this.SetFrozen(nameof(ActorModelMemory.Drenched), value, value ? 5 : 0);
+		set => this.SetFrozen(nameof(ActorModelMemory.Drenched), value, value ? 5f : 0f);
 	}
 
 	public bool IsHuman
