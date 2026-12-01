@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Actor.Refresh;
@@ -179,9 +179,14 @@ public class AnamnesisActorRefresher : IActorRefresher
 		if (SettingsService.Current.EnableNpcHack && type == RedrawType.Full && actor.ObjectKind == ObjectTypes.Player)
 		{
 			actor.ObjectKind = ObjectTypes.EventNpc;
-			var res = ControllerService.Instance.SendDriverCommandRaw(DriverCommand.RedrawActor, payload.AsSpan(0, payloadLength), ACTOR_REFRESH_TIMEOUT_MS);
-			actor.ObjectKind = ObjectTypes.Player;
-			return res;
+			try
+			{
+				return ControllerService.Instance.SendDriverCommandRaw(DriverCommand.RedrawActor, payload.AsSpan(0, payloadLength), ACTOR_REFRESH_TIMEOUT_MS);
+			}
+			finally
+			{
+				actor.ObjectKind = ObjectTypes.Player;
+			}
 		}
 
 		return ControllerService.Instance.SendDriverCommandRaw(DriverCommand.RedrawActor, payload.AsSpan(0, payloadLength), ACTOR_REFRESH_TIMEOUT_MS);

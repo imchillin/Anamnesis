@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -42,6 +43,7 @@ public partial class CustomizeEditor : UserControl
 
 	private readonly DispatcherTimer debounceTimer;
 	private bool hasInitializedActor = false;
+	private int pendingUpdate = 0;
 
 	public CustomizeEditor()
 	{
@@ -123,6 +125,15 @@ public partial class CustomizeEditor : UserControl
 		if (this.hasInitializedActor && ReferenceEquals(this.Actor, actor) && ReferenceEquals(this.Customize, actor?.DrawData.Customize))
 			return;
 
+		this.debounceTimer.Stop();
+		Interlocked.Exchange(ref this.pendingUpdate, 0);
+
+		if (this.Actor != null)
+		{
+			this.Actor.Refreshed -= this.OnActorRefreshed;
+			this.Actor.RemovePropertyChangedListener(this.OnActorPropertyChanged);
+		}
+
 		this.hasInitializedActor = true;
 		this.Actor = actor;
 		this.Hair = null;
@@ -138,6 +149,9 @@ public partial class CustomizeEditor : UserControl
 			return;
 		}
 
+		actor.Refreshed += this.OnActorRefreshed;
+		actor.AddPropertyChangedListener(this.OnActorPropertyChanged, nameof(ActorMemory.ObjectKind));
+
 		this.Customize = actor.DrawData.Customize;
 		this.Customize.PropertyChanged += this.OnAppearancePropertyChanged;
 
@@ -147,13 +161,30 @@ public partial class CustomizeEditor : UserControl
 			this.Dispatcher.Invoke(this.UpdateRaceAndTribe);
 	}
 
+	private void OnActorRefreshed(object? sender, EventArgs e)
+	{
+		if (!ReferenceEquals(sender, this.Actor) || Interlocked.Exchange(ref this.pendingUpdate, 0) == 0 || Application.Current == null)
+			return;
+
+		this.Dispatcher.BeginInvoke(this.UpdateRaceAndTribe);
+	}
+
+	private void OnActorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+	{
+		// Ignore transient object kind toggles made by the refresher due to the NPC-hack
+		if (this.Actor?.IsRefreshing == true && (e as MemObjPropertyChangedEventArgs)?.Context.Origin != PropertyChange.Origins.Game)
+			return;
+
+		this.RestartDebounceTimer();
+	}
+
 	private void DebounceTimer_Tick(object? sender, EventArgs e)
 	{
 		this.debounceTimer.Stop();
 
 		// Based on one or multiple property updates, reflect the changes
 		// in the rest of the customize editor components.
-		Application.Current.Dispatcher.Invoke(this.UpdateRaceAndTribe);
+		this.UpdateRaceAndTribe();
 	}
 
 	private void OnAppearancePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -164,15 +195,33 @@ public partial class CustomizeEditor : UserControl
 			e.PropertyName == nameof(ActorCustomizeMemory.Hair) ||
 			e.PropertyName == nameof(ActorCustomizeMemory.FacePaint))
 		{
-			if (Application.Current == null)
-				return;
-
-			// Restart the debounce timer if it's already running, otherwise start it.
-			// Note: A debounce timer is used here to ensure that the update is called
-			// only once after all properties have been updated.
-			this.debounceTimer.Stop();
-			this.debounceTimer.Start();
+			this.RestartDebounceTimer();
 		}
+	}
+
+	private void RestartDebounceTimer()
+	{
+		if (Application.Current == null)
+			return;
+
+		// Restart the debounce timer if it's already running, otherwise start it.
+		// Note: A debounce timer is used here to ensure that the update is called
+		// only once after all properties have been updated.
+		this.debounceTimer.Stop();
+		this.debounceTimer.Start();
+	}
+
+	private bool TryDeferUpdate()
+	{
+		if (this.Actor?.IsRefreshing != true)
+			return false;
+
+		Interlocked.Exchange(ref this.pendingUpdate, 1);
+
+		if (this.Actor.IsRefreshing)
+			return true;
+
+		return Interlocked.Exchange(ref this.pendingUpdate, 0) == 0;
 	}
 
 	private void UpdateFaceOptions(Tribes tribe, Genders gender, Ages age)
@@ -236,6 +285,9 @@ public partial class CustomizeEditor : UserControl
 
 	private void UpdateRaceAndTribe()
 	{
+		if (this.TryDeferUpdate())
+			return;
+
 		if (GameDataService.Races == null)
 			throw new Exception("Races not loaded");
 
@@ -315,6 +367,9 @@ public partial class CustomizeEditor : UserControl
 		}
 
 		this.IsEnabled = true;
+
+		if (this.Actor?.IsRefreshing == true && !this.TryDeferUpdate())
+			this.Dispatcher.BeginInvoke(this.UpdateRaceAndTribe);
 	}
 
 	private void OnGenderChanged(object sender, SelectionChangedEventArgs e)
@@ -339,6 +394,13 @@ public partial class CustomizeEditor : UserControl
 
 		if (this.AgeComboBox.SelectedItem is not Ages newAge)
 			return;
+
+		if (this.Actor?.IsRefreshing == true)
+		{
+			this.Customize.Age = newAge;
+			this.UpdateRaceAndTribe();
+			return;
+		}
 
 		this.UpdateFaceOptions(this.Customize.Tribe, this.Customize.Gender, newAge);
 		this.UpdateTailEarsOptions(this.Customize.Tribe, this.Customize.Gender, newAge);
