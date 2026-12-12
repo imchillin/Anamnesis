@@ -51,6 +51,15 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 	private const int PROCESS_WATCHDOG_INTERVAL = 10000;
 
 	/// <summary>
+	/// The process access rights requested for the memory handle.
+	/// </summary>
+	private const uint PROCESS_ACCESS_FLAGS = (uint)(
+		ProcessAccessFlags.PROCESS_VM_READ |
+		ProcessAccessFlags.PROCESS_VM_WRITE |
+		ProcessAccessFlags.PROCESS_VM_OPERATION |
+		ProcessAccessFlags.PROCESS_QUERY_LIMITED_INFORMATION);
+
+	/// <summary>
 	/// A dictionary to store the base addresses of loaded modules by their names.
 	/// </summary>
 	private readonly Dictionary<string, IntPtr> modules = [];
@@ -661,7 +670,7 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 
 		SetCompatibilityLayer();
 		ClaimSeDebugPrivilege();
-		Handle = NativeFunctions.OpenProcess(0x001F0FFF, true, process.Id);
+		Handle = NativeFunctions.OpenProcess(PROCESS_ACCESS_FLAGS, false, process.Id);
 		if (Handle == IntPtr.Zero)
 		{
 			int eCode = Marshal.GetLastWin32Error();
