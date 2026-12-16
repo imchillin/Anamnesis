@@ -6,6 +6,12 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
+    <Product>Anamnesis</Product>
+    <Company>Aetherworks Group</Company>
+    <Authors>Aetherworks Group &amp; Contributors</Authors>
+    <Description>Anamnesis in-process controller module</Description>
+    <Copyright>Copyright (c) 2023-2026 Aetherworks Group</Copyright>
+    <RepositoryUrl>https://github.com/imchillin/Anamnesis</RepositoryUrl>
     <NoWarn>$(NoWarn);IL2104</NoWarn>
     <NoWarn>$(NoWarn);IL3000</NoWarn>
   </PropertyGroup>
@@ -34,6 +40,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\RemoteController.SourceGenerators\RemoteController.SourceGenerators.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\RemoteController.SourceGenerators\RemoteController.SourceGenerators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 </Project>

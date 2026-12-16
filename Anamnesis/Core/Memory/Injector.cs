@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Memory;
@@ -12,7 +12,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -20,7 +19,7 @@ using static Anamnesis.Memory.NativeFunctions;
 using static Iced.Intel.AssemblerRegisters;
 
 /// <summary>
-/// A class to inject and run embedded resource DLLs into a target process.
+/// A class to inject and run native controller DLLs into a target process.
 /// The injected DLLs are expected to manage their own lifecycle and cleanup, including
 /// memory deallocation upon unloading.
 /// </summary>
@@ -28,14 +27,13 @@ internal sealed class Injector : IDisposable
 {
 	private const int DLL_DELETE_RETRY_COUNT = 5;
 	private const int DLL_DELETE_RETRY_DELAY_MS = 500;
-	private const string FASM_RESOURCE = $"Anamnesis.Memory.{FASM_RESOURCE_FILENAME}";
-	private const string FASM_RESOURCE_FILENAME = "FASMX64.dll";
-	private const string ANAM_CTRL_RESOURCE = "Anamnesis.Memory.RemoteController.dll";
-	private const string ANAM_CTRL_RESOURCE_FILENAME = "ANAMCTRL.dll";
+	private const string FASM_MODULE_FILENAME = "FASMX64.dll";
+	private const string ANAM_CTRL_MODULE_FILENAME = "ANAMCTRL.dll";
 	private const string ANAM_CTRL_ENTRY_POINT = "RemoteControllerEntry";
 
-	private static readonly string s_fasmDllPattern = FASM_RESOURCE_FILENAME[..^4] + "*.dll";
-	private static readonly string s_anamCtrlDllPattern = ANAM_CTRL_RESOURCE_FILENAME[..^4] + "*.dll";
+	private static readonly string s_controllerSourceDir = Path.Combine(AppContext.BaseDirectory, "Modules", "Controller");
+	private static readonly string s_fasmDllPattern = FASM_MODULE_FILENAME[..^4] + "*.dll";
+	private static readonly string s_anamCtrlDllPattern = ANAM_CTRL_MODULE_FILENAME[..^4] + "*.dll";
 
 	private readonly Process targetProcess;
 	private readonly IntPtr loadLibraryFuncAddr;
@@ -130,11 +128,11 @@ internal sealed class Injector : IDisposable
 			if (!Directory.Exists(targetDir))
 				Directory.CreateDirectory(targetDir);
 
-			this.remoteCtrlDllPath = ExtractResourceToDirectory(ANAM_CTRL_RESOURCE, targetDir, ANAM_CTRL_RESOURCE_FILENAME);
-			Log.Information($"[Injector] Extracted remote controller DLL to: {this.remoteCtrlDllPath}");
+			this.remoteCtrlDllPath = StageModuleToDirectory(s_controllerSourceDir, targetDir, ANAM_CTRL_MODULE_FILENAME);
+			Log.Information($"[Injector] Prepared remote controller DLL at: {this.remoteCtrlDllPath}");
 
-			this.fasmDllPath = ExtractResourceToDirectory(FASM_RESOURCE, targetDir, FASM_RESOURCE_FILENAME);
-			Log.Information($"[Injector] Extracted FASM DLL to: {this.fasmDllPath}");
+			this.fasmDllPath = StageModuleToDirectory(s_controllerSourceDir, targetDir, FASM_MODULE_FILENAME);
+			Log.Information($"[Injector] Prepared FASM DLL at: {this.fasmDllPath}");
 
 			Log.Information($"[Injector] Attempting to clean up old extracted resources...");
 			int deletedFiles = 0;
@@ -219,25 +217,29 @@ internal sealed class Injector : IDisposable
 		}
 	}
 
-	private static string ExtractResourceToDirectory(string resourceName, string targetDir, string fileName)
+	private static string StageModuleToDirectory(string sourceDir, string targetDir, string fileName)
 	{
-		var assembly = Assembly.GetExecutingAssembly();
-		using Stream stream = assembly.GetManifestResourceStream(resourceName)
-			?? throw new InvalidOperationException($"Resource '{resourceName}' not found.");
+		string sourcePath = Path.Combine(sourceDir, fileName);
+		if (!File.Exists(sourcePath))
+		{
+			throw new FileNotFoundException(
+				$"Required controller module '{fileName}' was not found at '{sourcePath}'. If you use antivirus software, it may have quarantined this file.",
+				sourcePath);
+		}
 
-		// Calculate hash of the resource
+		// Calculate hash of the shipped module file
 		string currentHash;
+		using (var sourceStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
 		using (var sha256 = System.Security.Cryptography.SHA256.Create())
 		{
-			byte[] hashBytes = sha256.ComputeHash(stream);
+			byte[] hashBytes = sha256.ComputeHash(sourceStream);
 			currentHash = Convert.ToHexStringLower(hashBytes);
 		}
 
-		stream.Position = 0;
 		string nameNoExt = Path.GetFileNameWithoutExtension(fileName);
 		string ext = Path.GetExtension(fileName);
 
-		// Scan existing Anamnesis resource files for a matching hash
+		// Scan existing Anamnesis staged module files for a matching hash
 		var existingFiles = Directory.GetFiles(targetDir, $"{nameNoExt}*{ext}");
 		foreach (var filePath in existingFiles)
 		{
@@ -258,7 +260,7 @@ internal sealed class Injector : IDisposable
 			}
 			catch
 			{
-				/* File is likely in use, continue with hash check */
+				/* File is likely in use, fall back to a uniquely suffixed copy */
 				useSuffixedName = true;
 			}
 		}
@@ -269,10 +271,9 @@ internal sealed class Injector : IDisposable
 			targetPath = Path.Combine(targetDir, $"{nameNoExt}.{uniqueSuffix}{ext}");
 		}
 
-		using var fileStream = new FileStream(targetPath, FileMode.Create, FileAccess.Write);
-		stream.CopyTo(fileStream);
+		File.Copy(sourcePath, targetPath, overwrite: true);
 
-		Log.Information($"[Injector] Extracted new resource file: {Path.GetFileName(targetPath)}");
+		Log.Information($"[Injector] Staged controller module file: {Path.GetFileName(targetPath)}");
 		return targetPath;
 	}
 

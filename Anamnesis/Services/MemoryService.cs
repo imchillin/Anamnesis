@@ -51,6 +51,17 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 	private const int PROCESS_WATCHDOG_INTERVAL = 10000;
 
 	/// <summary>
+	/// The process access rights requested for the memory handle.
+	/// </summary>
+	private const uint PROCESS_ACCESS_FLAGS = (uint)(
+		ProcessAccessFlags.PROCESS_VM_READ |
+		ProcessAccessFlags.PROCESS_VM_WRITE |
+		ProcessAccessFlags.PROCESS_VM_OPERATION |
+		ProcessAccessFlags.PROCESS_QUERY_LIMITED_INFORMATION);
+
+	private static readonly Lock s_writeExecLock = new();
+
+	/// <summary>
 	/// A dictionary to store the base addresses of loaded modules by their names.
 	/// </summary>
 	private readonly Dictionary<string, IntPtr> modules = [];
@@ -429,15 +440,7 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 	/// </remarks>
 	public static bool WriteExecutable(IntPtr address, byte[] buffer)
 	{
-		VirtualProtectEx(Handle, address, buffer.Length, (uint)MemoryProtectionType.PAGE_EXECUTE_READWRITE, out _);
-
-		unsafe
-		{
-			fixed (byte* ptr = buffer)
-			{
-				return NtWriteVirtualMemory(Handle, address, (nint)ptr, buffer.Length, out _) == (uint)NtStatus.STATUS_SUCCESS;
-			}
-		}
+		return WriteExecutable(address, buffer.AsSpan());
 	}
 
 	/// <summary>
@@ -447,17 +450,29 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 	/// <param name="buffer">The span buffer to write.</param>
 	/// <returns>True if the write operation was successful, otherwise False.</returns>
 	/// <remarks>
-	/// Used for writing executable code to memory. Changes memory protection to allow writing.
+	/// Used for writing executable code to memory. Temporarily changes memory protection to allow writing and restores the previous protection afterwards.
 	/// </remarks>
 	public static bool WriteExecutable(IntPtr address, Span<byte> buffer)
 	{
-		VirtualProtectEx(Handle, address, buffer.Length, (uint)MemoryProtectionType.PAGE_EXECUTE_READWRITE, out _);
-
-		unsafe
+		lock (s_writeExecLock)
 		{
-			fixed (byte* ptr = buffer)
+			bool protectionChanged = VirtualProtectEx(Handle, address, buffer.Length, (uint)MemoryProtectionType.PAGE_EXECUTE_READWRITE, out uint oldProtect);
+			try
 			{
-				return NtWriteVirtualMemory(Handle, address, (nint)ptr, buffer.Length, out _) == (uint)NtStatus.STATUS_SUCCESS;
+				unsafe
+				{
+					fixed (byte* ptr = buffer)
+					{
+						return NtWriteVirtualMemory(Handle, address, (nint)ptr, buffer.Length, out _) == (uint)NtStatus.STATUS_SUCCESS;
+					}
+				}
+			}
+			finally
+			{
+				if (protectionChanged)
+				{
+					VirtualProtectEx(Handle, address, buffer.Length, oldProtect, out _);
+				}
 			}
 		}
 	}
@@ -661,7 +676,7 @@ public partial class MemoryService : ServiceBase<MemoryService>, IProcessMemoryR
 
 		SetCompatibilityLayer();
 		ClaimSeDebugPrivilege();
-		Handle = NativeFunctions.OpenProcess(0x001F0FFF, true, process.Id);
+		Handle = NativeFunctions.OpenProcess(PROCESS_ACCESS_FLAGS, false, process.Id);
 		if (Handle == IntPtr.Zero)
 		{
 			int eCode = Marshal.GetLastWin32Error();

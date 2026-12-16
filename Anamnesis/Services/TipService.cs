@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Services;
@@ -7,7 +7,6 @@ using Anamnesis.Core;
 using PropertyChanged;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -166,19 +165,7 @@ public partial class TipService : ServiceBase<TipService>
 		if (this.Tip?.Url == null)
 			return;
 
-		try
-		{
-			var psi = new ProcessStartInfo
-			{
-				FileName = this.Tip.Url,
-				UseShellExecute = true,
-			};
-			Process.Start(psi);
-		}
-		catch (Exception ex)
-		{
-			Log.Warning(ex, $"Failed to open tip URL \"{this.Tip.Url}\".");
-		}
+		UrlUtility.Open(this.Tip.Url);
 	}
 
 	[GeneratedRegex(@"^Tip_(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
