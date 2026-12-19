@@ -169,7 +169,7 @@ jobs:
             -r win-x64 `
             -i "./Anamnesis/Anamnesis.ico" `
             --packTitle "Anamnesis" `
-            --packAuthors "Aetherworks Group & Contributors" `
+            --packAuthors "Aetherworks Group and Contributors" `
             --framework "${{ env.DESKTOP_FRAMEWORK }}" `
             --noPortable `
             --msi `
