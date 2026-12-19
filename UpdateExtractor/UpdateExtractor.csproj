@@ -13,8 +13,15 @@
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <PlatformTarget>x64</PlatformTarget>
     <Platforms>x64</Platforms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishAot>true</PublishAot>
-    <OptimizationPreference>Size</OptimizationPreference>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Anamnesis</Product>
+    <Company>Aetherworks Group</Company>
+    <Authors>Aetherworks Group &amp; Contributors</Authors>
+    <Description>Anamnesis legacy update migration utility</Description>
+    <Copyright>Copyright (c) 2023-2026 Aetherworks Group</Copyright>
+    <RepositoryUrl>https://github.com/imchillin/Anamnesis</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers" Version="1.3.180">

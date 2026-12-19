@@ -61,11 +61,11 @@ jobs:
       with:
         submodules: recursive
 
-    # Add any setup steps before running the `github/codeql-action/init` action.
-    # This includes steps like installing compilers or runtimes (`actions/setup-node`
-    # or others). This is typically only required for manual builds.
-    # - name: Setup runtime (example)
-    #   uses: actions/setup-example@v1
+    - name: Setup .NET SDK
+      if: matrix.language == 'csharp'
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: ./global.json
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
@@ -89,8 +89,7 @@ jobs:
     - if: matrix.build-mode == 'manual'
       shell: pwsh
       run: |
-        dotnet restore ./Anamnesis/Lib/XivToolsWpf/XivToolsWpf.sln
-        dotnet build ./Anamnesis/Lib/XivToolsWpf/XivToolsWpf.sln --configuration Release
+        $PSNativeCommandUseErrorActionPreference = $true
         dotnet restore Anamnesis.sln
         dotnet build Anamnesis.sln --configuration Release
 

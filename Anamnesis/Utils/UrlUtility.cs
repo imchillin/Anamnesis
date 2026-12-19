@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis;
@@ -13,7 +13,13 @@ public static class UrlUtility
 	{
 		try
 		{
-			Process.Start(new ProcessStartInfo(@"cmd", $"/c start \"\" \"{url}\"") { CreateNoWindow = true });
+			if (!IsUrl(url))
+			{
+				Log.Warning($"Refused to open invalid URL: {url}");
+				return;
+			}
+
+			using Process? _ = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 		}
 		catch (Exception ex)
 		{

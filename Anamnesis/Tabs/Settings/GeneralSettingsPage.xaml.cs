@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Tabs.Settings;
@@ -10,7 +10,6 @@ using Anamnesis.Updater;
 using PropertyChanged;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Forms;
@@ -207,7 +206,7 @@ public partial class GeneralSettingsPage : System.Windows.Controls.UserControl, 
 
 	private void HyperlinkRequestNavigate(object sender, RequestNavigateEventArgs e)
 	{
-		Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+		UrlUtility.Open(e.Uri.AbsoluteUri);
 		e.Handled = true;
 	}
 
