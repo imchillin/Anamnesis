@@ -136,23 +136,10 @@ jobs:
           /p:PublishProfile=".\UpdateExtractor\Properties\PublishProfiles\FolderProfile.pubxml" `
           /p:DefineConstants="CI_BUILD"
 
-      - name: Publish PoseThumbHelper
-        run: dotnet publish PoseThumbHandler/PoseFileCOMHandler.csproj /p:PublishProfile=".\PoseThumbHandler\Properties\PublishProfiles\FolderProfile.pubxml"
-
-      - name: Generate artifact attestation Anamnesis
-        uses: actions/attest@v4
-        with:
-          subject-path: './publish/Anamnesis.exe'
-
-      - name: Generate artifact attestation Updater
-        uses: actions/attest@v4
-        with:
-          subject-path: './publish/Updater/UpdateExtractor.exe'
-
       - name: Delete pdb and xml
         run: |
           Get-ChildItem -Path './publish/*' -Recurse -Include *.pdb,*.xml -File | Remove-Item -Force
-          Get-ChildItem -Path './publish/*' -Recurse -Include FASM*,Reloaded.*,AetherTools.Anamnesis.Reloaded.* -File | Remove-Item -Force
+          Get-ChildItem -Path './publish/*' -Include FASM*,*.targets -File | Remove-Item -Force
 
       - name: Copy updater and clean up publish directory
         id: copy_updater
@@ -180,6 +167,9 @@ jobs:
             -e "Anamnesis.exe" `
             -c "${{ env.VPK_CHANNEL }}" `
             -r win-x64 `
+            -i "./Anamnesis/Anamnesis.ico" `
+            --packTitle "Anamnesis" `
+            --packAuthors "Aetherworks Group and Contributors" `
             --framework "${{ env.DESKTOP_FRAMEWORK }}" `
             --noPortable `
             --msi `
@@ -199,6 +189,19 @@ jobs:
           Copy-Item $msiFile.FullName -Destination "./Migration/Updater/"
 
           Compress-Archive -Path "./Migration/*" -DestinationPath "./Migration.zip" -Force
+
+      - name: Generate artifact attestation
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ./publish/Anamnesis.exe
+            ./publish/Anamnesis.dll
+            ./publish/Modules/Controller/ANAMCTRL.dll
+            ./publish/Modules/ThumbnailHandler/PoseFileCOMHandler.dll
+            ./Releases/*.msi
+            ./Releases/Anamnesis-${{ env.RELEASE_VERSION }}-*.nupkg
+            ./Migration.zip
+            ./Migration/Updater/UpdateExtractor.exe
 
       - name: Create draft release & upload Velopack artifacts
         id: upload_vpk

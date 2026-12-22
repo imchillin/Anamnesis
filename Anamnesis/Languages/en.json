@@ -40,6 +40,8 @@
 
   "Warning_MinionGposeTitle": "Minion not GPose compatible.",
   "Warning_MinionGposeFace": "The selected actor is a minion.\nThe appearance will reset to valid minion options when entering GPose.",
+  "Warning_LogPruneTitle": "Log Cleanup Failed",
+  "Warning_LogPruneMessage": "Anamnesis was unable to automatically delete old log files, and there are currently {0} files in the logs folder.\n\nManual cleanup is recommended to prevent log files from accumulating and taking up storage space.\n\nWould you like to open the logs folder now?",
 
   "FileBrowser_GoUp": "Go Up",
   "FileBrowser_Flatten": "Flatten Hierarchy",

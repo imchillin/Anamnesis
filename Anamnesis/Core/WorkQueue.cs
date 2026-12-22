@@ -12,7 +12,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 
 /// <summary>
-/// A multi-producer, single-consumer work queue.
+/// A multi-producer, multi-consumer work queue.
 /// </summary>
 public class WorkQueue
 {
@@ -29,7 +29,7 @@ public class WorkQueue
 	{
 		var options = new UnboundedChannelOptions
 		{
-			SingleReader = true,
+			SingleReader = false,
 			SingleWriter = false,
 			AllowSynchronousContinuations = false,
 		};
@@ -145,7 +145,7 @@ public class WorkQueue
 		var reader = this.reader;
 
 		// Drain the queue
-		while (reader.TryRead(out var item))
+		while (this.Enabled && reader.TryRead(out var item))
 		{
 			try
 			{
@@ -180,7 +180,7 @@ public class WorkQueue
 		long startTimestamp = Stopwatch.GetTimestamp();
 		var reader = this.reader;
 
-		while (reader.TryRead(out var item))
+		while (this.Enabled && reader.TryRead(out var item))
 		{
 			try
 			{

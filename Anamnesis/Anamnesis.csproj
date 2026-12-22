@@ -14,8 +14,14 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Nullable>enable</Nullable>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
-    <TrimMode>CopyUsed</TrimMode>
     <Version>0.0.0.0</Version>
+    <Product>Anamnesis</Product>
+    <AssemblyTitle>Anamnesis</AssemblyTitle>
+    <Company>Aetherworks Group</Company>
+    <Authors>Aetherworks Group &amp; Contributors</Authors>
+    <Description>Standalone posing and appearance tool for Final Fantasy XIV</Description>
+    <Copyright>Copyright (c) 2023-2026 Aetherworks Group</Copyright>
+    <RepositoryUrl>https://github.com/imchillin/Anamnesis</RepositoryUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PlatformTarget>x64</PlatformTarget>
@@ -23,7 +29,6 @@
     <PublishTrimmed>false</PublishTrimmed>
     <CETCompat>false</CETCompat>
     <NeutralLanguage>en</NeutralLanguage>
-    <TrimmerRootAssembly>Serilog; RemoteController</TrimmerRootAssembly>
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
@@ -34,11 +39,37 @@
   </ItemGroup>
   <ItemGroup>
     <RemoteControllerSources Include="..\RemoteController\**\*.cs" Exclude="..\RemoteController\obj\**;..\RemoteController\bin\**" />
+    <RemoteControllerSources Include="..\RemoteController.SourceGenerators\**\*.cs" Exclude="..\RemoteController.SourceGenerators\obj\**;..\RemoteController.SourceGenerators\bin\**" />
+    <RemoteControllerSources Include="..\Lib\SharedMemoryIPC\SharedMemoryIPC\**\*.cs" Exclude="..\Lib\SharedMemoryIPC\SharedMemoryIPC\obj\**;..\Lib\SharedMemoryIPC\SharedMemoryIPC\bin\**" />
   </ItemGroup>
-  <Target Name="PublishRemoteController" AfterTargets="ResolveProjectReferences" BeforeTargets="MarkupCompilePass1;PrepareResourceNames" Inputs="$(MSBuildThisFileDirectory)..\RemoteController\RemoteController.csproj;@(RemoteControllerSources)" Outputs="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\RemoteController.dll">
+  <Target Name="PublishRemoteController" AfterTargets="ResolveProjectReferences" BeforeTargets="MarkupCompilePass1;PrepareResourceNames;GetCopyToOutputDirectoryItems;CopyFilesToOutputDirectory;ComputeFilesToPublish" Inputs="$(MSBuildThisFileDirectory)..\RemoteController\RemoteController.csproj;$(MSBuildThisFileDirectory)..\RemoteController.SourceGenerators\RemoteController.SourceGenerators.csproj;$(MSBuildThisFileDirectory)..\Lib\SharedMemoryIPC\SharedMemoryIPC\SharedMemoryIPC.csproj;@(RemoteControllerSources)" Outputs="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\RemoteController.dll;$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\FASMX64.dll">
     <Message Importance="high" Text="Changes detected in RemoteController. Publishing ($(Configuration))..." />
     <MakeDir Directories="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\" />
     <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\RemoteController\RemoteController.csproj&quot; -c $(Configuration) -r win-x64 -o &quot;$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)&quot; --self-contained true" />
+    <Touch Files="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\FASMX64.dll" />
+  </Target>
+  <PropertyGroup>
+    <_ThumbnailHandlerPublishDir>$(MSBuildThisFileDirectory)..\obj\ThumbnailHandlerPublish\$(Configuration)\</_ThumbnailHandlerPublishDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PoseThumbHandlerSources Include="..\PoseThumbHandler\**\*.cs" Exclude="..\PoseThumbHandler\obj\**;..\PoseThumbHandler\bin\**" />
+    <PoseThumbHandlerSources Include="..\PoseThumbHandler\AnaKey.snk" />
+  </ItemGroup>
+  <Target Name="PublishThumbnailHandler" Inputs="$(MSBuildThisFileDirectory)..\PoseThumbHandler\PoseFileCOMHandler.csproj;@(PoseThumbHandlerSources)" Outputs="$(_ThumbnailHandlerPublishDir)PoseFileCOMHandler.dll">
+    <Message Importance="high" Text="Changes detected in PoseFileCOMHandler. Publishing ($(Configuration))..." />
+    <MakeDir Directories="$(_ThumbnailHandlerPublishDir)" />
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\PoseThumbHandler\PoseFileCOMHandler.csproj&quot; -c $(Configuration) -o &quot;$(_ThumbnailHandlerPublishDir)&quot;" />
+  </Target>
+  <Target Name="IncludeThumbnailHandlerFiles" DependsOnTargets="PublishThumbnailHandler" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;CopyFilesToOutputDirectory;ComputeFilesToPublish">
+    <ItemGroup>
+      <_ThumbnailHandlerDlls Include="$(_ThumbnailHandlerPublishDir)*.dll" />
+      <None Include="@(_ThumbnailHandlerDlls)">
+        <Link>Modules\ThumbnailHandler\%(_ThumbnailHandlerDlls.Filename)%(_ThumbnailHandlerDlls.Extension)</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <Visible>false</Visible>
+      </None>
+    </ItemGroup>
   </Target>
   <ItemGroup>
     <PackageReference Include="Fody" Version="6.9.3">
@@ -68,6 +99,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Velopack" Version="1.3.39-g8d2844f" />
+    <!-- Exclude transitive hooking packages pulled via RemoteController ProjectReference -->
+    <PackageReference Include="AetherTools.Anamnesis.Reloaded.Hooks" Version="4.3.3-anamv4" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="AetherTools.Anamnesis.Reloaded.Assembler" Version="1.0.14-anamv2" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Reloaded.Hooks.Definitions" Version="1.15.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Reloaded.Memory" Version="7.0.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Reloaded.Memory.Buffers" Version="2.0.0" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\*.*" />
@@ -92,7 +129,6 @@
     <Resource Include="Assets\Pose\CharMHrothFaceExBackground.png" />
     <Resource Include="Assets\Pose\CharTailBackground.png" />
     <Resource Include="Assets\Pose\CharTongueBackground.png" />
-    <Resource Include="FodyWeavers.xml" />
 
     <EmbeddedResource Include="Languages\*.*" />
     <EmbeddedResource Include="Data\**\*.*" />
@@ -102,7 +138,8 @@
     <Page Include="App.xaml" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="$(AppData)\Anamnesis\Settings.json" Link="Settings.json" />
+    <None Include="FodyWeavers.xml" />
+    <None Include="$(AppData)\Anamnesis\Settings.json" Link="Settings.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Actor\Posing\Templates\" />
@@ -120,12 +157,23 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\RemoteController.dll">
-      <LogicalName>Anamnesis.Memory.RemoteController.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\FASMX64.dll">
-      <LogicalName>Anamnesis.Memory.FASMX64.dll</LogicalName>
-    </EmbeddedResource>
+    <None Include="..\LICENSE.md">
+      <Link>LICENSE.md</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\RemoteController.dll">
+      <Link>Modules\Controller\ANAMCTRL.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Visible>false</Visible>
+    </None>
+    <None Include="$(MSBuildThisFileDirectory)..\obj\RemotePublish\$(Configuration)\FASMX64.dll">
+      <Link>Modules\Controller\FASMX64.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Visible>false</Visible>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <TrimmerRootAssembly Include="Serilog" />

@@ -599,9 +599,8 @@ public class TargetService : ServiceBase<TargetService>
 			try
 			{
 				PinnedActor? pinnedActor = null;
-				for (int i = 0, count = this.PinnedActors.Count; i < count; i++)
+				foreach (var pinned in this.PinnedActors.ToList())
 				{
-					var pinned = this.PinnedActors[i];
 					if (pinned.Memory?.Address == handle.Address)
 					{
 						pinnedActor = pinned;
@@ -630,28 +629,42 @@ public class TargetService : ServiceBase<TargetService>
 			{
 				this.UpdatePlayerTarget();
 
-				for (int i = this.PinnedActors.Count - 1; i >= 0; i--)
+				var pinnedActors = this.PinnedActors.ToList();
+				for (int i = pinnedActors.Count - 1; i >= 0; i--)
 				{
 					// Skip the player target as it is already updated in the preceding function call
-					if (this.PlayerTargetHandle != null && this.PinnedActors[i].Memory?.Address == this.PlayerTargetHandle.Address)
+					if (this.PlayerTargetHandle != null && pinnedActors[i].Memory?.Address == this.PlayerTargetHandle.Address)
 						continue;
 
-					this.PinnedActors[i].Tick();
+					pinnedActors[i].Tick();
 				}
 
 				await Task.Delay(TASK_DELAY, cancellationToken);
 			}
-			catch (TaskCanceledException)
+			catch (OperationCanceledException)
 			{
 				// Task was canceled, exit the loop.
 				break;
+			}
+			catch (Exception ex)
+			{
+				Log.Warning(ex, "Failed to update pinned actors");
+
+				try
+				{
+					await Task.Delay(TASK_DELAY, cancellationToken);
+				}
+				catch (OperationCanceledException)
+				{
+					break;
+				}
 			}
 		}
 	}
 
 	private void RefreshActorRefreshStatus()
 	{
-		foreach (var pin in this.PinnedActors)
+		foreach (var pin in this.PinnedActors.ToList())
 		{
 			pin.Memory?.Do(a => a.RaiseRefreshChanged());
 		}

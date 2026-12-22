@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Actor.Views;
@@ -64,7 +64,8 @@ public partial class CharacterModelEditor : UserControl
 				{
 					this.wetMode = WetMode.Off;
 					this.ModeIcon.Icon = FontAwesome.Sharp.IconChar.TintSlash;
-					this.Model.Wetness = 0;
+					// NOTE: Skipped to allow the game to naturally dry the character gradually
+					// this.Model.Wetness = 0;
 					this.Model.LockWetness = false;
 					this.Model.Drenched = 0;
 					this.Model.ForceDrenched = false;

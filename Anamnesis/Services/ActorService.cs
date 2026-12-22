@@ -266,7 +266,7 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 	where T : GameObjectMemory
 {
 	private readonly ObjectTable table;
-	private readonly bool hasCacheRef;
+	private readonly ObjectHandleCache.CacheEntry? cacheEntry;
 	private IntPtr ptr;
 	private int disposed = 0;
 
@@ -297,24 +297,33 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 				try
 				{
 					var obj = MemoryObjectFactory.Create(ptr);
-					entry = new ObjectHandleCache.CacheEntry(obj);
-					ObjectHandleCache.Cache.TryAdd(ptr, entry);
-					this.hasCacheRef = true;
+					if (obj is T)
+					{
+						entry = new ObjectHandleCache.CacheEntry(obj);
+						ObjectHandleCache.Cache.TryAdd(ptr, entry);
+						this.cacheEntry = entry;
+					}
+					else
+					{
+						obj.Dispose();
+					}
 				}
 				catch (Exception ex)
 				{
 					Log.Warning(ex, $"Failed to create memory object from address: 0x{ptr:X}");
 				}
 			}
-			else
+			else if (entry.Object is T)
 			{
 				Interlocked.Increment(ref entry.RefCount);
-				this.hasCacheRef = true;
+				this.cacheEntry = entry;
 			}
 		}
 
-		if (this.hasCacheRef)
+		if (this.cacheEntry != null)
 			this.table.RegisterHandle(this);
+		else
+			GC.SuppressFinalize(this);
 	}
 
 	/// <summary>
@@ -355,7 +364,16 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 	/// <remarks>
 	/// This is intended only for UI data bindings and should not be used outside of that context.
 	/// </remarks>
-	public T? Unsafe => ObjectHandleCache.Cache.TryGetValue(this.ptr, out var entry) ? entry.Object as T : null;
+	public T? Unsafe
+	{
+		get
+		{
+			if (Volatile.Read(ref this.disposed) != 0 || this.cacheEntry == null)
+				return null;
+
+			return ObjectHandleCache.Cache.TryGetValue(this.ptr, out var entry) && ReferenceEquals(entry, this.cacheEntry) ? entry.Object as T : null;
+		}
+	}
 
 	/// <summary>
 	/// Synchronizes all cached objects with the same base address.
@@ -368,10 +386,11 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 	{
 		try
 		{
-			if (!ObjectHandleCache.Cache.TryGetValue(this.Address, out var entry) || entry.Object.IsDisposed)
+			var obj = this.Unsafe;
+			if (obj == null || obj.IsDisposed)
 				return;
 
-			entry.Object.Synchronize(inclGroups, exclGroups);
+			obj.Synchronize(inclGroups, exclGroups);
 		}
 		catch (Exception ex)
 		{
@@ -493,22 +512,30 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 	void IObjectTableListener.OnTableChanged()
 	{
 		var currentPtr = this.ptr;
-		if (Volatile.Read(ref this.disposed) != 0 || currentPtr == IntPtr.Zero)
+		var entry = this.cacheEntry;
+		if (Volatile.Read(ref this.disposed) != 0 || currentPtr == IntPtr.Zero || entry == null)
 			return;
 
 		if (!this.IsValid)
 		{
 			this.table.UnregisterHandle(this);
+
 			lock (ObjectHandleCache.Lock)
 			{
-				if (ObjectHandleCache.Cache.TryRemove(currentPtr, out var entry))
+				if (ObjectHandleCache.Cache.TryGetValue(currentPtr, out var current) && ReferenceEquals(current, entry))
 				{
+					ObjectHandleCache.Cache.TryRemove(currentPtr, out _);
 					if (!entry.Object.IsDisposed)
 						entry.Object.Dispose();
 				}
 			}
 
-			Invalidated?.Invoke(this);
+			if (Volatile.Read(ref this.disposed) == 0)
+			{
+				this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.Unsafe)));
+				this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(this.IsValid)));
+				Invalidated?.Invoke(this);
+			}
 		}
 	}
 
@@ -524,6 +551,7 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 			return;
 
 		var cacheKey = this.ptr;
+		var entry = this.cacheEntry;
 		this.ptr = IntPtr.Zero;
 
 		if (disposing)
@@ -531,21 +559,20 @@ public class ObjectHandle<T> : INotifyPropertyChanged, IDisposable, IObjectTable
 			this.table.UnregisterHandle(this);
 		}
 
-		if (this.hasCacheRef && cacheKey != IntPtr.Zero)
+		if (entry != null && cacheKey != IntPtr.Zero)
 		{
 			lock (ObjectHandleCache.Lock)
 			{
-				if (ObjectHandleCache.Cache.TryGetValue(cacheKey, out var entry))
+				int newCount = Interlocked.Decrement(ref entry.RefCount);
+				if (newCount <= 0)
 				{
-					int newCount = Interlocked.Decrement(ref entry.RefCount);
-					if (newCount <= 0)
+					if (ObjectHandleCache.Cache.TryGetValue(cacheKey, out var current) && ReferenceEquals(current, entry))
 					{
-						if (ObjectHandleCache.Cache.TryRemove(cacheKey, out var removedEntry))
-						{
-							if (!removedEntry.Object.IsDisposed)
-								removedEntry.Object.Dispose();
-						}
+						ObjectHandleCache.Cache.TryRemove(cacheKey, out _);
 					}
+
+					if (!entry.Object.IsDisposed)
+						entry.Object.Dispose();
 				}
 			}
 		}

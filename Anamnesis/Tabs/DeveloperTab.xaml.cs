@@ -201,7 +201,7 @@ public partial class DeveloperTab : UserControl
 			if (!Directory.Exists(appDataPath))
 				Directory.CreateDirectory(appDataPath);
 
-			string currentDir = Path.Combine(Directory.GetCurrentDirectory(), "Updater");
+			string currentDir = Path.Combine(AppContext.BaseDirectory, "Modules", "ThumbnailHandler");
 
 			void CopyDep(string fileName)
 			{
