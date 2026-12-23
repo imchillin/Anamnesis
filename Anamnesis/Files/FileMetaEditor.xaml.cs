@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Files;
@@ -7,13 +7,13 @@ using Anamnesis.GUI.Windows;
 using Anamnesis.Services;
 using Microsoft.Win32;
 using PropertyChanged;
+using Serilog;
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 /// <summary>
@@ -61,30 +61,28 @@ public partial class FileMetaEditor : UserControl
 		dlg.ShowDialog();
 	}
 
-	public static byte[] CompressImageToJpeg(byte[] originalImageBytes, int maxSize = 512, long jpegQuality = 80L)
+	public static byte[] CompressImageToJpeg(BitmapSource source, int maxSize = 512, int jpegQuality = 80)
 	{
-		using var inputStream = new MemoryStream(originalImageBytes);
-		using var originalImage = System.Drawing.Image.FromStream(inputStream);
-
 		// Scale down if needed (keeping aspect ratio)
-		int newWidth = originalImage.Width;
-		int newHeight = originalImage.Height;
-		if (originalImage.Width > maxSize || originalImage.Height > maxSize)
+		BitmapSource output = source;
+		if (source.PixelWidth > maxSize || source.PixelHeight > maxSize)
 		{
-			double ratio = Math.Min((double)maxSize / originalImage.Width, (double)maxSize / originalImage.Height);
-			newWidth = (int)(originalImage.Width * ratio);
-			newHeight = (int)(originalImage.Height * ratio);
+			double scale = Math.Min((double)maxSize / source.PixelWidth, (double)maxSize / source.PixelHeight);
+			double scaleX = Math.Max(1.0 / source.PixelWidth, scale);
+			double scaleY = Math.Max(1.0 / source.PixelHeight, scale);
+			output = new TransformedBitmap(source, new ScaleTransform(scaleX, scaleY));
 		}
 
-		using var scaledImage = new Bitmap(originalImage, new System.Drawing.Size(newWidth, newHeight));
-
 		// Set JPEG encoder and compression quality
-		var jpegCodec = ImageCodecInfo.GetImageEncoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid) ?? throw new InvalidOperationException("JPEG encoder not found on this system.");
-		var encoderParams = new EncoderParameters(1);
-		encoderParams.Param[0] = new EncoderParameter(Encoder.Quality, jpegQuality);
+		var encoder = new JpegBitmapEncoder
+		{
+			QualityLevel = jpegQuality,
+		};
+
+		encoder.Frames.Add(BitmapFrame.Create(output));
 
 		using var outputStream = new MemoryStream();
-		scaledImage.Save(outputStream, jpegCodec, encoderParams);
+		encoder.Save(outputStream);
 		return outputStream.ToArray();
 	}
 
@@ -105,13 +103,19 @@ public partial class FileMetaEditor : UserControl
 		if (result != true)
 			return;
 
-		byte[] bytes = System.IO.File.ReadAllBytes(dlg.FileName);
+		try
+		{
+			using FileStream stream = System.IO.File.OpenRead(dlg.FileName);
+			BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+			byte[] compressed = CompressImageToJpeg(frame);
 
-		// COMPRESS/RESIZE here!
-		byte[] compressed = CompressImageToJpeg(bytes);
-
-		this.File.SetImage(compressed);
-		this.ImageSource = null;
+			this.File.SetImage(compressed);
+			this.ImageSource = null;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, $"Failed to load or compress image: {dlg.FileName}");
+		}
 	}
 
 	private void OnImageClipboardClicked(object sender, RoutedEventArgs e)
@@ -120,18 +124,17 @@ public partial class FileMetaEditor : UserControl
 		if (src == null)
 			return;
 
-		// Convert BitmapSource to byte[] (PNG, because BitmapSource stuff)
-		using var ms = new MemoryStream();
-		var encoder = new PngBitmapEncoder();
-		encoder.Frames.Add(BitmapFrame.Create(src));
-		encoder.Save(ms);
-		byte[] pngBytes = ms.ToArray();
+		try
+		{
+			byte[] compressed = CompressImageToJpeg(src);
 
-		// COMPRESS/RESIZE here!
-		byte[] compressed = CompressImageToJpeg(pngBytes);
-
-		this.File.SetImage(compressed);
-		this.ImageSource = null;
+			this.File.SetImage(compressed);
+			this.ImageSource = null;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to compress clipboard image.");
+		}
 	}
 
 	private void OnSaveClicked(object sender, RoutedEventArgs e)

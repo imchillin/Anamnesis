@@ -1,4 +1,4 @@
-// © Anamnesis.
+﻿// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Tabs;
@@ -12,11 +12,7 @@ using Anamnesis.Utils;
 using Anamnesis.Views;
 using Serilog;
 using System;
-using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Runtime.ConstrainedExecution;
-using System.Security.Claims;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;

@@ -112,17 +112,10 @@ public partial class GeneralSettingsPage : System.Windows.Controls.UserControl, 
 			if (value == this.enablePoseThumbnails)
 				return;
 
-			if (value)
-			{
-				ThumbnailHandlerUtility.Install();
-			}
-			else
-			{
-				ThumbnailHandlerUtility.Uninstall();
-			}
-
+			bool success = value ? ThumbnailHandlerUtility.Install() : ThumbnailHandlerUtility.Uninstall();
 			this.enablePoseThumbnails = ThumbnailHandlerUtility.IsInstalled();
-			SettingsService.Current.EnablePoseThumbnails = this.enablePoseThumbnails;
+			if (success)
+				SettingsService.Current.EnablePoseThumbnails = value;
 		}
 	}
 
