@@ -52,6 +52,7 @@ public class FileService : ServiceBase<FileService>
 	public static readonly string RemoteControllerDirectory = "%AppData%/Anamnesis/Modules/Controller/";
 	public static readonly string LegacyLibDirectory = "%AppData%/Anamnesis/StandardPoses/";
 	public static readonly string CacheDirectory = "%AppData%/Anamnesis/RemoteCache/";
+	public static readonly string ThumbnailHandlerDirectory = "%AppData%/Anamnesis/Modules/ThumbnailHandler/";
 
 	private static readonly Dictionary<Type, string> s_typeNameLookup = [];
 	private static readonly Dictionary<Type, FileFilter> s_fileTypeFilterLookup = [];

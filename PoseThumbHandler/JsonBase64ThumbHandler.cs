@@ -1,78 +1,131 @@
-﻿using SharpShell.Attributes;
-using SharpShell.SharpThumbnailHandler;
+// © Anamnesis.
+// Licensed under the MIT license.
+
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
+using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.Serialization.Json;
+using System.Xml;
 
-namespace PoseFileCOMHandler {
-
+namespace PoseFileCOMHandler
+{
 	[ComVisible(true)]
-	[DisplayName("Pose File Thumbnail Handler")]						// Friendly name in regasm logs, etc.
-	[COMServerAssociation(AssociationType.ClassOfExtension, ".pose")]	// Says “this COM server handles .pose”
-	[Guid("3908774c-cd56-4e9b-9ce2-871a978652a6")]						// The ShellEx thumbnail‐handler key
-	public class JsonBase64ThumbHandler : SharpThumbnailHandler {
+	[ClassInterface(ClassInterfaceType.None)]
+	[Guid("3908774C-CD56-4E9B-9CE2-871A978652A6")]
+	public sealed class JsonBase64ThumbHandler : IInitializeWithStream, IThumbnailProvider
+	{
+		private const int HRESULT_OK = 0;
+		private const int HRESULT_FAIL = unchecked((int)0x80004005);
+		private const int HRESULT_INVALID_ARG = unchecked((int)0x80070057);
 
-		[HandlerSubkey(false, "e357fccd-a995-4576-b01f-234630154e96")]
-		public static readonly string ThumnailShellExSubKey = "";
+		private IStream? sourceStream;
+
+		int IInitializeWithStream.Initialize(IStream pstream, uint grfMode)
+		{
+			if (pstream == null)
+				return HRESULT_INVALID_ARG;
+
+			this.ReleaseSourceStream();
+			this.sourceStream = pstream;
+			return HRESULT_OK;
+		}
+
+		int IThumbnailProvider.GetThumbnail(uint cx, out IntPtr phbmp, out WTS_ALPHATYPE pdwAlpha)
+		{
+			phbmp = IntPtr.Zero;
+			pdwAlpha = WTS_ALPHATYPE.WTSAT_UNKNOWN;
+
+			if (cx == 0 || this.sourceStream == null)
+				return HRESULT_FAIL;
+
+			try
+			{
+				using Bitmap? thumbnail = this.GetThumbnailImage(cx);
+				if (thumbnail == null)
+					return HRESULT_FAIL;
+
+				phbmp = thumbnail.GetHbitmap();
+				pdwAlpha = WTS_ALPHATYPE.WTSAT_ARGB;
+				return HRESULT_OK;
+			}
+			catch (Exception ex)
+			{
+				Debug.WriteLine($"COM: Failed to generate thumbnail: {ex}");
+				return HRESULT_FAIL;
+			}
+			finally
+			{
+				this.ReleaseSourceStream();
+			}
+		}
+
+		private void ReleaseSourceStream()
+		{
+			if (this.sourceStream == null)
+				return;
+
+			if (Marshal.IsComObject(this.sourceStream))
+				Marshal.ReleaseComObject(this.sourceStream);
+
+			this.sourceStream = null;
+		}
 
 		/// <summary>
 		/// Explorer asks for a square thumbnail of up to `width` pixels.
 		/// </summary>
 		/// <param name="width">Max width and height of the thumbnail in pixels.</param>
-		/// <returns>A Bitmap at or below that size, or null.</returns>
-		protected override Bitmap GetThumbnailImage(uint width) {
+		/// <returns>A Bitmap at or below that size (never upscaled), or null.</returns>
+		private Bitmap? GetThumbnailImage(uint width)
+		{
 			Debug.WriteLine("COM: Entered GetThumbnailImage");
-			string base64 = null;
+			if (this.sourceStream == null)
+				return null;
 
-			// Using jsonReader to Stream the Json.
-			using (var reader = new StreamReader(this.SelectedItemStream))
-			using (var jsonReader = new Newtonsoft.Json.JsonTextReader(reader)) {
-				while (jsonReader.Read()) {
-					if (jsonReader.TokenType == Newtonsoft.Json.JsonToken.PropertyName &&
-						(string)jsonReader.Value == "Base64Image") {
-						jsonReader.Read();
-						base64 = jsonReader.Value as string;
-						Debug.WriteLine($"Base64 string length: {base64.Length}, first 40: {base64.Substring(0, 40)}");
+			string? base64 = null;
+
+			using (ComReadStream stream = new(this.sourceStream))
+			{
+				stream.Position = 0;
+
+				using XmlDictionaryReader jsonReader = JsonReaderWriterFactory.CreateJsonReader(stream, XmlDictionaryReaderQuotas.Max);
+				while (jsonReader.Read())
+				{
+					if (jsonReader.NodeType == XmlNodeType.Element &&
+						jsonReader.Depth == 1 &&
+						jsonReader.Name == "Base64Image")
+					{
+						if (jsonReader.GetAttribute("type") == "string")
+							base64 = jsonReader.ReadElementContentAsString();
+
 						break;
 					}
 				}
 			}
 
-			if (string.IsNullOrEmpty(base64)) {
-				Debug.WriteLine("COM: Is Null");
+			if (string.IsNullOrEmpty(base64))
+			{
+				Debug.WriteLine("COM: Base64Image is null or empty");
 				return null;
 			}
 
-			int comma = base64.IndexOf(',');
-			if (comma >= 0) base64 = base64.Substring(comma + 1);
+			int comma = base64!.IndexOf(',');
+			if (comma >= 0)
+				base64 = base64.Substring(comma + 1);
 
-			byte[] bytes;
-			try {
-				bytes = Convert.FromBase64String(base64);
-			} catch {
+			byte[] bytes = Convert.FromBase64String(base64);
+
+			using MemoryStream ms = new(bytes);
+			using Image img = Image.FromStream(ms);
+
+			if (img.Width <= 0 || img.Height <= 0)
 				return null;
-			}
 
-			using var ms = new MemoryStream(bytes);
-			using var img = Image.FromStream(ms);
+			double scale = Math.Min(1.0, (double)width / Math.Max(img.Width, img.Height));
+			int thumbW = Math.Max(1, (int)(img.Width * scale));
+			int thumbH = Math.Max(1, (int)(img.Height * scale));
 
-			// calculate scaled size
-			double aspect = (double)img.Width / img.Height;
-			int thumbW, thumbH;
-			if (aspect >= 1) {
-				thumbW = (int)width;
-				thumbH = (int)(width / aspect);
-			} else {
-				thumbH = (int)width;
-				thumbW = (int)(width * aspect);
-			}
-
-			var thumb = new Bitmap(thumbW, thumbH);
-			using (var g = Graphics.FromImage(thumb))
-				g.DrawImage(img, 0, 0, thumbW, thumbH);
-
-			return thumb;
+			return new Bitmap(img, thumbW, thumbH);
 		}
-
 	}
 }

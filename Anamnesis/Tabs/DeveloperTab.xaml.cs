@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Tabs;
@@ -176,9 +176,7 @@ public partial class DeveloperTab : UserControl
 	private void OnInstallThumbHandlerClicked(object sender, RoutedEventArgs e)
 	{
 		string version = "1.0.4";
-		string appDataPath = Path.Combine(
-			Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-			$"Anamnesis/PoseFileCOMHandler/{version}");
+		string appDataPath = Path.Combine(FileService.ParseToFilePath(FileService.ThumbnailHandlerDirectory), version);
 		string poseDllName = "PoseFileCOMHandler.DLL";
 		string poseDllPath = Path.Combine(appDataPath, poseDllName);
 		string codeBase = "file:///" + poseDllPath.Replace("\\", "/");
@@ -217,9 +215,6 @@ public partial class DeveloperTab : UserControl
 			}
 
 			CopyDep(poseDllName);
-			CopyDep("Newtonsoft.Json.dll");
-			CopyDep("SharpShell.dll");
-			CopyDep("System.Drawing.Common.dll");
 
 			using (var keyImp = Registry.ClassesRoot.CreateSubKey(impRegPath))
 			using (var keyInp = Registry.ClassesRoot.CreateSubKey(inpRegPath))
@@ -259,9 +254,7 @@ public partial class DeveloperTab : UserControl
 	private void OnUninstallThumbHandlerClicked(object sender, RoutedEventArgs e)
 	{
 		string version = "1.0.4";
-		string appDataPath = Path.Combine(
-			Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-			$"Anamnesis/PoseFileCOMHandler/{version}");
+		string appDataPath = Path.Combine(FileService.ParseToFilePath(FileService.ThumbnailHandlerDirectory), version);
 		string clsid = "{3908774C-CD56-4E9B-9CE2-871A978652A6}";
 		string standardRegPath = $@"CLSID\{clsid}";
 		string fileRegPath = @".pose";
