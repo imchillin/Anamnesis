@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Anamnesis.Tabs.Settings.GeneralSettingsPage"
+<UserControl x:Class="Anamnesis.Tabs.Settings.GeneralSettingsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -200,6 +200,23 @@
 						
 						<XivToolsWPF:TextBlock Grid.Column="0" Grid.Row="2" Key="Settings_UseWindowsExplorer" Style="{StaticResource Label}"/>
 						<CheckBox IsChecked="{Binding SettingsService.Settings.UseWindowsExplorer}" Grid.Column="1" Grid.Row="2" Margin="6, 3"/>
+					</Grid>
+
+					<Grid x:Name="General_Files_EnablePoseThumbnails" Grid.Row="3">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="{Binding LabelColumnWidth}"/>
+							<ColumnDefinition/>
+							<ColumnDefinition Width="20"/>
+						</Grid.ColumnDefinitions>
+
+						<XivToolsWPF:TextBlock Grid.Column="0" Key="Settings_PoseThumbnails" Style="{StaticResource Label}"/>
+						<CheckBox IsChecked="{Binding EnablePoseThumbnails}" Grid.Column="1" Margin="6, 3"/>
+						<TextBlock Grid.Column="2" VerticalAlignment="Center">
+							<fa:IconBlock Icon="InfoCircle" FontSize="13"/>
+							<TextBlock.ToolTip>
+								<XivToolsWPF:TextBlock Key="Settings_PoseThumbnailsTooltip"/>
+							</TextBlock.ToolTip>
+						</TextBlock>
 					</Grid>
 				</Grid>
 			</GroupBox>

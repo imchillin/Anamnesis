@@ -1,18 +1,19 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis.Files;
 
-using Anamnesis.GUI.Dialogs;
 using Anamnesis.GUI.Windows;
 using Anamnesis.Services;
 using Microsoft.Win32;
 using PropertyChanged;
+using Serilog;
 using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 /// <summary>
@@ -60,6 +61,31 @@ public partial class FileMetaEditor : UserControl
 		dlg.ShowDialog();
 	}
 
+	public static byte[] CompressImageToJpeg(BitmapSource source, int maxSize = 512, int jpegQuality = 80)
+	{
+		// Scale down if needed (keeping aspect ratio)
+		BitmapSource output = source;
+		if (source.PixelWidth > maxSize || source.PixelHeight > maxSize)
+		{
+			double scale = Math.Min((double)maxSize / source.PixelWidth, (double)maxSize / source.PixelHeight);
+			double scaleX = Math.Max(1.0 / source.PixelWidth, scale);
+			double scaleY = Math.Max(1.0 / source.PixelHeight, scale);
+			output = new TransformedBitmap(source, new ScaleTransform(scaleX, scaleY));
+		}
+
+		// Set JPEG encoder and compression quality
+		var encoder = new JpegBitmapEncoder
+		{
+			QualityLevel = jpegQuality,
+		};
+
+		encoder.Frames.Add(BitmapFrame.Create(output));
+
+		using var outputStream = new MemoryStream();
+		encoder.Save(outputStream);
+		return outputStream.ToArray();
+	}
+
 	private void OnImageBrowseClicked(object sender, RoutedEventArgs e)
 	{
 		string? fileDir = Path.GetDirectoryName(this.Info.FullName)
@@ -77,39 +103,38 @@ public partial class FileMetaEditor : UserControl
 		if (result != true)
 			return;
 
-		byte[] bytes = System.IO.File.ReadAllBytes(dlg.FileName);
-
-		if (bytes.Length > 6 * 1024 * 1024)
+		try
 		{
-			GenericDialog.Show("image too big", "Error");
-			return;
-		}
+			using FileStream stream = System.IO.File.OpenRead(dlg.FileName);
+			BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+			byte[] compressed = CompressImageToJpeg(frame);
 
-		this.File.SetImage(bytes);
-		this.ImageSource = null;
+			this.File.SetImage(compressed);
+			this.ImageSource = null;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, $"Failed to load or compress image: {dlg.FileName}");
+		}
 	}
 
 	private void OnImageClipboardClicked(object sender, RoutedEventArgs e)
 	{
 		BitmapSource? src = Clipboard.GetImage();
-
 		if (src == null)
 			return;
 
-		var encoder = new JpegBitmapEncoder
+		try
 		{
-			QualityLevel = 90,
-		};
+			byte[] compressed = CompressImageToJpeg(src);
 
-		using var stream = new MemoryStream();
-
-		encoder.Frames.Add(BitmapFrame.Create(src));
-		encoder.Save(stream);
-		byte[] bytes = stream.ToArray();
-		stream.Close();
-
-		this.File.SetImage(bytes);
-		this.ImageSource = null;
+			this.File.SetImage(compressed);
+			this.ImageSource = null;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to compress clipboard image.");
+		}
 	}
 
 	private void OnSaveClicked(object sender, RoutedEventArgs e)

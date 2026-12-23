@@ -52,6 +52,7 @@ public class FileService : ServiceBase<FileService>
 	public static readonly string RemoteControllerDirectory = "%AppData%/Anamnesis/Modules/Controller/";
 	public static readonly string LegacyLibDirectory = "%AppData%/Anamnesis/StandardPoses/";
 	public static readonly string CacheDirectory = "%AppData%/Anamnesis/RemoteCache/";
+	public static readonly string ThumbnailHandlerDirectory = "%AppData%/Anamnesis/Modules/ThumbnailHandler/";
 
 	private static readonly Dictionary<Type, string> s_typeNameLookup = [];
 	private static readonly Dictionary<Type, FileFilter> s_fileTypeFilterLookup = [];
@@ -635,14 +636,30 @@ public class FileService : ServiceBase<FileService>
 	/// <param name="abortOnFailure">
 	/// If true and a file fails to be deleted, the method will abort the deletion process.
 	/// </param>
+	/// <param name="excludedPaths">
+	/// Optional collection of file paths to skip during deletion.
+	/// </param>
 	/// <returns>
 	/// Returns the number of deleted files. Scheduled files are not counted as deleted.
 	/// </returns>
-	public static int TryDeleteFiles(string directory, string pattern, bool scheduleOnFailure = false, bool logActions = false, bool abortOnFailure = true)
+	public static int TryDeleteFiles(
+		string directory,
+		string pattern,
+		bool scheduleOnFailure = false,
+		bool logActions = false,
+		bool abortOnFailure = true,
+		IEnumerable<string>? excludedPaths = null)
 	{
+		HashSet<string>? excluded = excludedPaths != null
+			? new HashSet<string>(excludedPaths.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase)
+			: null;
+
 		int deleted = 0;
 		foreach (var file in Directory.EnumerateFiles(directory, pattern))
 		{
+			if (excluded != null && excluded.Contains(Path.GetFullPath(file)))
+				continue;
+
 			try
 			{
 				if (TryDeleteFile(file, scheduleOnFailure, logActions))
@@ -660,10 +677,94 @@ public class FileService : ServiceBase<FileService>
 		return deleted;
 	}
 
+	/// <summary>
+	/// Stages a file from <paramref name="sourceDir"/> into <paramref name="targetDir"/>,
+	/// reusing an existing staged copy if its SHA-256 hash matches, or falling back to a
+	/// uniquely suffixed filename if the destination file is locked by another process.
+	/// </summary>
+	/// <param name="sourceDir">The directory containing the source file.</param>
+	/// <param name="targetDir">The directory to stage the file into.</param>
+	/// <param name="fileName">The filename to stage.</param>
+	/// <param name="logActions">If true, logs staging and reuse actions.</param>
+	/// <returns>The full path to the staged file.</returns>
+	public static string StageFileToDirectory(string sourceDir, string targetDir, string fileName, bool logActions = false)
+	{
+		string sourcePath = Path.Combine(sourceDir, fileName);
+		if (!File.Exists(sourcePath))
+		{
+			throw new FileNotFoundException(
+				$"Required module '{fileName}' was not found at '{sourcePath}'. If you use antivirus software, it may have quarantined this file.",
+				sourcePath);
+		}
+
+		Directory.CreateDirectory(targetDir);
+
+		string currentHash = ComputeFileHash(sourcePath);
+		string nameNoExt = Path.GetFileNameWithoutExtension(fileName);
+		string ext = Path.GetExtension(fileName);
+
+		foreach (string filePath in Directory.EnumerateFiles(targetDir, $"{nameNoExt}*{ext}"))
+		{
+			if (FileMatchesHash(filePath, currentHash))
+			{
+				if (logActions)
+					Log.Information($"{fileName} hash matches existing file {Path.GetFileName(filePath)}. Reusing.");
+
+				return Path.GetFullPath(filePath);
+			}
+		}
+
+		string targetPath = Path.Combine(targetDir, fileName);
+		bool useSuffixedName = false;
+		if (File.Exists(targetPath))
+		{
+			try
+			{
+				File.Delete(targetPath);
+			}
+			catch
+			{
+				// File is likely in use, fall back to a uniquely suffixed copy
+				useSuffixedName = true;
+			}
+		}
+
+		if (useSuffixedName)
+		{
+			string uniqueSuffix = DateTime.UtcNow.Ticks.ToString("x");
+			targetPath = Path.Combine(targetDir, $"{nameNoExt}.{uniqueSuffix}{ext}");
+		}
+
+		File.Copy(sourcePath, targetPath, overwrite: true);
+
+		if (logActions)
+			Log.Information($"Staged module file: {Path.GetFileName(targetPath)}");
+
+		return Path.GetFullPath(targetPath);
+	}
+
 	public override async Task Initialize()
 	{
 		_ = Task.Run(ExtractStandardLibrary);
 		await base.Initialize();
+	}
+
+	private static string ComputeFileHash(string filePath)
+	{
+		using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+		return Convert.ToHexStringLower(SHA256.HashData(fs));
+	}
+
+	private static bool FileMatchesHash(string filePath, string expectedHash)
+	{
+		try
+		{
+			return ComputeFileHash(filePath) == expectedHash;
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	private static string ToAnyFilter(params Type[] types)

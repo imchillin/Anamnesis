@@ -50,6 +50,7 @@ public class Settings : INotifyPropertyChanged
 	public double Scale { get; set; } = 1.0;
 	public bool ShowFileExtensions { get; set; } = false;
 	public bool UseWindowsExplorer { get; set; } = false;
+	public bool EnablePoseThumbnails { get; set; } = true;
 	public Point WindowPosition { get; set; }
 	public Point OverlayWindowPosition { get; set; }
 	public string DefaultPoseDirectory { get; set; } = "%MyDocuments%/Anamnesis/Poses/";

@@ -1,4 +1,4 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 using Serilog;
@@ -35,6 +35,9 @@ internal static partial class NativeFunctions
 	public const uint MAPVK_VK_TO_VSC = 0;
 
 	public const int MAX_X64_INSTRUCTION_LENGTH = 15;
+
+	public const uint SHCNE_ASSOCCHANGED = 0x08000000;
+	public const uint SHCNF_IDLIST = 0x0000;
 
 	public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -1927,6 +1930,16 @@ internal static partial class NativeFunctions
 		out IntPtr ppDacl,
 		IntPtr ppSacl,
 		out IntPtr ppSecurityDescriptor);
+
+	/// <summary>
+	/// Notifies the system of an event that an application has performed, such as a file association
+	/// or Shell extension registration change.
+	/// </summary>
+	/// <remarks>
+	/// Ref: https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shchangenotify.
+	/// </remarks>
+	[LibraryImport("shell32.dll")]
+	public static partial void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
 	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto, Pack = 0)]
 	public struct ExplicitAccess

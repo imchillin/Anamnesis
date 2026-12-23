@@ -197,6 +197,7 @@ jobs:
             ./publish/Anamnesis.exe
             ./publish/Anamnesis.dll
             ./publish/Modules/Controller/ANAMCTRL.dll
+            ./publish/Modules/ThumbnailHandler/PoseFileCOMHandler.dll
             ./Releases/*.msi
             ./Releases/Anamnesis-${{ env.RELEASE_VERSION }}-*.nupkg
             ./Migration.zip

@@ -7,6 +7,7 @@ using Anamnesis.Files;
 using Anamnesis.GUI.Dialogs;
 using Anamnesis.Services;
 using Anamnesis.Updater;
+using Anamnesis.Utils;
 using PropertyChanged;
 using System;
 using System.Collections.Generic;
@@ -22,6 +23,8 @@ using XivToolsWpf.Utility;
 [AddINotifyPropertyChangedInterface]
 public partial class GeneralSettingsPage : System.Windows.Controls.UserControl, ISettingSection
 {
+	private bool enablePoseThumbnails;
+
 	public GeneralSettingsPage()
 	{
 		this.InitializeComponent();
@@ -50,6 +53,9 @@ public partial class GeneralSettingsPage : System.Windows.Controls.UserControl, 
 		this.SettingCategories["Files"].Settings.Add(new Setting("Settings_DefaultAuthor", this.General_Files_DefaultAuthor));
 		this.SettingCategories["Files"].Settings.Add(new Setting("Settings_ShowFileExtensions", this.General_Files_ShowFileExtensions));
 		this.SettingCategories["Files"].Settings.Add(new Setting("Settings_UseWindowsExplorer", this.General_Files_UseWindowsExplorer));
+		this.SettingCategories["Files"].Settings.Add(new Setting("Settings_PoseThumbnails", this.General_Files_EnablePoseThumbnails));
+
+		this.enablePoseThumbnails = ThumbnailHandlerUtility.IsInstalled();
 
 		// Set up directories category settings
 		this.SettingCategories["Directories"].Settings.Add(new Setting("Settings_Dir_Characters", this.General_Directories_Char));
@@ -97,6 +103,21 @@ public partial class GeneralSettingsPage : System.Windows.Controls.UserControl, 
 	public static int LabelColumnWidth => 150;
 	public static bool IsWindows11 => Win32.IsWindows11();
 	public Dictionary<string, SettingCategory> SettingCategories { get; }
+
+	public bool EnablePoseThumbnails
+	{
+		get => this.enablePoseThumbnails;
+		set
+		{
+			if (value == this.enablePoseThumbnails)
+				return;
+
+			bool success = value ? ThumbnailHandlerUtility.Install() : ThumbnailHandlerUtility.Uninstall();
+			this.enablePoseThumbnails = ThumbnailHandlerUtility.IsInstalled();
+			if (success)
+				SettingsService.Current.EnablePoseThumbnails = value;
+		}
+	}
 
 	public IEnumerable<FontOption> Fonts { get; }
 

@@ -22,8 +22,8 @@ using XivToolsWpf;
 /// </summary>
 public class SettingsService : ServiceBase<SettingsService>
 {
-	private static readonly string s_settingsPath = FileService.ParseToFilePath(FileService.StoreDirectory + "/Settings.json");
-	private static readonly string s_settingsTempPath = s_settingsPath + ".tmp";
+	public static readonly string SettingsPath = FileService.ParseToFilePath(FileService.StoreDirectory + "/Settings.json");
+	private static readonly string s_settingsTempPath = SettingsPath + ".tmp";
 	private static readonly Lock s_saveLock = new();
 
 	/// <summary>
@@ -67,7 +67,7 @@ public class SettingsService : ServiceBase<SettingsService>
 
 			string json = SerializerService.Serialize(settings);
 			File.WriteAllText(s_settingsTempPath, json);
-			File.Move(s_settingsTempPath, s_settingsPath, overwrite: true);
+			File.Move(s_settingsTempPath, SettingsPath, overwrite: true);
 		}
 	}
 
@@ -91,7 +91,7 @@ public class SettingsService : ServiceBase<SettingsService>
 	{
 		await base.Initialize();
 
-		if (!File.Exists(s_settingsPath))
+		if (!File.Exists(SettingsPath))
 		{
 			this.FirstTimeUser = true;
 			this.Settings = new Settings();
@@ -107,7 +107,7 @@ public class SettingsService : ServiceBase<SettingsService>
 				if (Keyboard.IsKeyDown(Key.LeftShift))
 					throw new Exception("User Abort");
 
-				string json = File.ReadAllText(s_settingsPath);
+				string json = File.ReadAllText(SettingsPath);
 				this.Settings = SerializerService.Deserialize<Settings>(json);
 
 				if (SystemParameters.WindowGlassColor == Colors.Black)
