@@ -1,10 +1,11 @@
-﻿// © Anamnesis.
+// © Anamnesis.
 // Licensed under the MIT license.
 
 namespace Anamnesis;
 
 using Anamnesis.Memory;
 using Anamnesis.Services;
+using Anamnesis.Utils;
 using Anamnesis.Windows;
 using Serilog;
 using System;
@@ -94,7 +95,19 @@ public partial class App : Application
 	{
 		try
 		{
-			VelopackApp.Build().Run();
+			VelopackApp.Build()
+				.OnAfterInstallFastCallback(_ =>
+				{
+					if (ThumbnailHandlerUtility.IsEnabledInSettings())
+						ThumbnailHandlerUtility.Install();
+				})
+				.OnAfterUpdateFastCallback(_ =>
+				{
+					if (ThumbnailHandlerUtility.IsEnabledInSettings())
+						ThumbnailHandlerUtility.Install();
+				})
+				.OnBeforeUninstallFastCallback(_ => ThumbnailHandlerUtility.Uninstall())
+				.Run();
 
 			if (VelopackLocator.Current != null)
 			{

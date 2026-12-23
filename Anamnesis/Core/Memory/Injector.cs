@@ -125,13 +125,11 @@ internal sealed class Injector : IDisposable
 		try
 		{
 			string targetDir = FileService.ParseToFilePath(FileService.RemoteControllerDirectory);
-			if (!Directory.Exists(targetDir))
-				Directory.CreateDirectory(targetDir);
 
-			this.remoteCtrlDllPath = StageModuleToDirectory(s_controllerSourceDir, targetDir, ANAM_CTRL_MODULE_FILENAME);
+			this.remoteCtrlDllPath = FileService.StageFileToDirectory(s_controllerSourceDir, targetDir, ANAM_CTRL_MODULE_FILENAME, logActions: true);
 			Log.Information($"[Injector] Prepared remote controller DLL at: {this.remoteCtrlDllPath}");
 
-			this.fasmDllPath = StageModuleToDirectory(s_controllerSourceDir, targetDir, FASM_MODULE_FILENAME);
+			this.fasmDllPath = FileService.StageFileToDirectory(s_controllerSourceDir, targetDir, FASM_MODULE_FILENAME, logActions: true);
 			Log.Information($"[Injector] Prepared FASM DLL at: {this.fasmDllPath}");
 
 			Log.Information($"[Injector] Attempting to clean up old extracted resources...");
@@ -142,22 +140,16 @@ internal sealed class Injector : IDisposable
 			bool logFileDeletion = false;
 #endif
 
-			var activeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-			{
-				Path.GetFullPath(this.remoteCtrlDllPath),
-				Path.GetFullPath(this.fasmDllPath),
-			};
-
+			string[] activeFiles = [this.remoteCtrlDllPath, this.fasmDllPath];
 			foreach (var pattern in new[] { s_anamCtrlDllPattern, s_fasmDllPattern })
 			{
-				foreach (string file in Directory.EnumerateFiles(targetDir, pattern))
-				{
-					if (activeFiles.Contains(Path.GetFullPath(file)))
-						continue;
-
-					if (FileService.TryDeleteFile(file, scheduleOnFailure: true, logActions: logFileDeletion))
-						deletedFiles++;
-				}
+				deletedFiles += FileService.TryDeleteFiles(
+					targetDir,
+					pattern,
+					scheduleOnFailure: true,
+					logActions: logFileDeletion,
+					abortOnFailure: false,
+					excludedPaths: activeFiles);
 			}
 
 			Log.Information($"[Injector] Cleanup complete. Deleted {deletedFiles} old resource file(s).");
@@ -214,81 +206,6 @@ internal sealed class Injector : IDisposable
 			}
 
 			throw new InvalidOperationException($"Injection failed: {ex.Message}", ex);
-		}
-	}
-
-	private static string StageModuleToDirectory(string sourceDir, string targetDir, string fileName)
-	{
-		string sourcePath = Path.Combine(sourceDir, fileName);
-		if (!File.Exists(sourcePath))
-		{
-			throw new FileNotFoundException(
-				$"Required controller module '{fileName}' was not found at '{sourcePath}'. If you use antivirus software, it may have quarantined this file.",
-				sourcePath);
-		}
-
-		// Calculate hash of the shipped module file
-		string currentHash;
-		using (var sourceStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-		using (var sha256 = System.Security.Cryptography.SHA256.Create())
-		{
-			byte[] hashBytes = sha256.ComputeHash(sourceStream);
-			currentHash = Convert.ToHexStringLower(hashBytes);
-		}
-
-		string nameNoExt = Path.GetFileNameWithoutExtension(fileName);
-		string ext = Path.GetExtension(fileName);
-
-		// Scan existing Anamnesis staged module files for a matching hash
-		var existingFiles = Directory.GetFiles(targetDir, $"{nameNoExt}*{ext}");
-		foreach (var filePath in existingFiles)
-		{
-			if (FileMatchesHash(filePath, currentHash))
-			{
-				Log.Information($"[Injector] {fileName} hash matches existing file {Path.GetFileName(filePath)}. Reusing.");
-				return filePath;
-			}
-		}
-
-		string targetPath = Path.Combine(targetDir, fileName);
-		bool useSuffixedName = false;
-		if (File.Exists(targetPath))
-		{
-			try
-			{
-				File.Delete(targetPath);
-			}
-			catch
-			{
-				/* File is likely in use, fall back to a uniquely suffixed copy */
-				useSuffixedName = true;
-			}
-		}
-
-		if (useSuffixedName)
-		{
-			string uniqueSuffix = DateTime.UtcNow.Ticks.ToString("x");
-			targetPath = Path.Combine(targetDir, $"{nameNoExt}.{uniqueSuffix}{ext}");
-		}
-
-		File.Copy(sourcePath, targetPath, overwrite: true);
-
-		Log.Information($"[Injector] Staged controller module file: {Path.GetFileName(targetPath)}");
-		return targetPath;
-	}
-
-	private static bool FileMatchesHash(string filePath, string expectedHash)
-	{
-		try
-		{
-			using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read);
-			using var sha256 = System.Security.Cryptography.SHA256.Create();
-			string actualHash = Convert.ToHexStringLower(sha256.ComputeHash(fs));
-			return actualHash == expectedHash;
-		}
-		catch
-		{
-			return false; // Assume it's not a match on error
 		}
 	}
 

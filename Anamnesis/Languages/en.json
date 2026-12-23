@@ -862,6 +862,8 @@
   "Settings_WindowSize": "Window size",
   "Settings_ShowFileExtensions": "Show file extensions",
   "Settings_UseWindowsExplorer": "Use Windows file browser",
+  "Settings_PoseThumbnails": "Pose file thumbnails",
+  "Settings_PoseThumbnailsTooltip": "Displays embedded preview images for .pose files in Windows File Explorer.",
   "Settings_Directories": "Directories",
   "Settings_Dir_Characters": "Characters",
   "Settings_Dir_Poses": "Poses",
