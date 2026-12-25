@@ -7,6 +7,7 @@ using Anamnesis.Memory;
 using Anamnesis.Services;
 using Microsoft.Extensions.ObjectPool;
 using PropertyChanged;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -28,6 +29,7 @@ public class Bone : ITransform
 	private static readonly HashSet<string> s_attachmentBoneNames = new() { "n_buki_r", "n_buki_l", "j_buki_sebo_r", "j_buki_sebo_l" };
 	private static bool s_scaleLinked = true;
 	private readonly Lock transformLock = new();
+	private TransformAxes zeroParentScaleAxes = TransformAxes.None;
 	private bool hasInitialReading = false;
 	private bool isDirty = false;
 	private Vector3 position;
@@ -53,6 +55,15 @@ public class Bone : ITransform
 		this.Position = this.TransformMemory?.Position ?? Vector3.Zero;
 		this.Rotation = this.TransformMemory?.Rotation ?? Quaternion.Identity;
 		this.Scale = this.TransformMemory?.Scale ?? Vector3.Zero;
+	}
+
+	[Flags]
+	private enum TransformAxes : byte
+	{
+		None = 0,
+		X = 1 << 0,
+		Y = 1 << 1,
+		Z = 1 << 2,
 	}
 
 	/// <summary>Gets or sets the skeleton to which this bone belongs.</summary>
@@ -303,6 +314,7 @@ public class Bone : ITransform
 
 				var transformStruct = currentBone.TransformMemories[0].Transform;
 				Transform localTransform;
+				TransformAxes zeroParentScaleAxes = TransformAxes.None;
 
 				unsafe
 				{
@@ -311,16 +323,21 @@ public class Bone : ITransform
 					// Convert the character-relative transform into a parent-relative transform
 					if (currentBone.Parent != null)
 					{
+						Transform parentTransform = default;
 						if (currentBone.Parent.TransformMemories.Count > 0)
 						{
 							var parentTransformStruct = currentBone.Parent.TransformMemories[0].Transform;
-							Transform parentTransform = *(Transform*)&parentTransformStruct;
-							localTransform = ModelToLocalSpace(modelTransform, parentTransform);
+							parentTransform = *(Transform*)&parentTransformStruct;
 						}
-						else
+
+						// Record and reset zero-scale parent axes to 1 so ModelToLocalSpace leaves them unscaled
+						zeroParentScaleAxes = GetZeroScaleAxes(parentTransform.Scale);
+						if (zeroParentScaleAxes != TransformAxes.None)
 						{
-							localTransform = ModelToLocalSpace(modelTransform, default);
+							parentTransform.Scale = ResetScaleAxes(parentTransform.Scale, zeroParentScaleAxes);
 						}
+
+						localTransform = ModelToLocalSpace(modelTransform, parentTransform);
 					}
 					else
 					{
@@ -349,6 +366,7 @@ public class Bone : ITransform
 						changed = true;
 					}
 
+					currentBone.zeroParentScaleAxes = zeroParentScaleAxes;
 					currentBone.hasInitialReading = true;
 					if (changed || currentBone.isDirty)
 					{
@@ -398,10 +416,14 @@ public class Bone : ITransform
 					currentBone.ReadTransform();
 				}
 
-				Transform? parentTransform = precalcParent;
-				if (parentTransform == null && currentBone.Parent != null)
+				Transform parentTransform = default;
+				if (currentBone.Parent != null)
 				{
-					if (currentBone.Parent.TransformMemories.Count > 0)
+					if (precalcParent.HasValue)
+					{
+						parentTransform = precalcParent.Value;
+					}
+					else if (currentBone.Parent.TransformMemories.Count > 0)
 					{
 						var pts = currentBone.Parent.TransformMemories[0].Transform;
 						unsafe
@@ -409,9 +431,11 @@ public class Bone : ITransform
 							parentTransform = *(Transform*)&pts;
 						}
 					}
-					else
+
+					// Reset parent scale axes that were zero on read so LocalToModelSpace does not collapse child positions
+					if (currentBone.zeroParentScaleAxes != TransformAxes.None)
 					{
-						parentTransform = default;
+						parentTransform.Scale = ResetScaleAxes(parentTransform.Scale, currentBone.zeroParentScaleAxes);
 					}
 				}
 
@@ -431,10 +455,7 @@ public class Bone : ITransform
 						Scale = memory.Scale,
 					};
 
-					Transform memLocal = currentBone.Parent != null
-						? ModelToLocalSpace(memModel, parentTransform!.Value)
-						: memModel;
-
+					Transform memLocal = currentBone.Parent != null ? ModelToLocalSpace(memModel, parentTransform) : memModel;
 					rotDelta = currentBone.Rotation * Quaternion.Inverse(memLocal.Rotation);
 					scaleDelta = new Vector3(
 						memLocal.Scale.X != 0 ? currentBone.Scale.X / memLocal.Scale.X : 1,
@@ -452,7 +473,7 @@ public class Bone : ITransform
 
 				if (currentBone.Parent != null)
 				{
-					modelTransform = LocalToModelSpace(modelTransform, parentTransform!.Value);
+					modelTransform = LocalToModelSpace(modelTransform, parentTransform);
 				}
 
 				lock (currentBone.transformLock)
@@ -594,4 +615,27 @@ public class Bone : ITransform
 		this.Parent = newParent;
 		newParent?.Children.Add(this);
 	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static TransformAxes GetZeroScaleAxes(Vector3 scale)
+	{
+		if (scale == Vector3.One)
+			return TransformAxes.None;
+
+		TransformAxes axes = TransformAxes.None;
+		if (MathF.Abs(scale.X) <= EQUALITY_TOLERANCE)
+			axes |= TransformAxes.X;
+		if (MathF.Abs(scale.Y) <= EQUALITY_TOLERANCE)
+			axes |= TransformAxes.Y;
+		if (MathF.Abs(scale.Z) <= EQUALITY_TOLERANCE)
+			axes |= TransformAxes.Z;
+
+		return axes;
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector3 ResetScaleAxes(Vector3 scale, TransformAxes axes) => new(
+		(axes & TransformAxes.X) != 0 ? 1.0f : scale.X,
+		(axes & TransformAxes.Y) != 0 ? 1.0f : scale.Y,
+		(axes & TransformAxes.Z) != 0 ? 1.0f : scale.Z);
 }
